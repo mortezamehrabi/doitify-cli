@@ -50,8 +50,9 @@ try {
     if (result.dryRun) console.log("Dry run: no files were written.");
     else {
       if (updating) console.log("\nInstructions updated. Your settings, knowledge, follow-ups, plans, reports and agent scripts were preserved.");
-      console.log(`\nNext: ask your agent to "Read DOITIFY.md, ${updating ? "review the updated workspace" : "initialize this project"}, and follow .doitify/skills/automatic-monitoring/SKILL.md to review an existing schedule or offer periodic checks."`);
-      console.log("Scheduling is optional: your agent verifies client/model support and asks for one-time authorization. This command did not create or change scheduled jobs.");
+      const request = updating ? "Review the updated DOITIFY.md checklist." : "Read DOITIFY.md and start.";
+      console.log(`\nNext: ask your agent to "${request}"`);
+      console.log("Start includes bounded native monitoring when supported and no saved choice exists. An update alone only reviews scheduling. This command did not create or change scheduled jobs.");
     }
   }
 } catch (error) {

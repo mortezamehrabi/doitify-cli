@@ -539,12 +539,18 @@ test("init and update ship monitoring guidance without enabling or creating a sc
   const target = await sandbox(t);
   for (const command of ["init", "update"]) {
     const output = execFileSync(process.execPath, [binary, command], { cwd: target, encoding: "utf8" });
-    assert.match(output, /\.doitify\/skills\/automatic-monitoring\/SKILL\.md/);
-    assert.match(output, /one-time authorization/);
+    assert.match(output, command === "init" ? /Read DOITIFY\.md and start/ : /Review the updated DOITIFY\.md checklist/);
+    assert.match(output, /Start includes bounded native monitoring/);
     assert.match(output, /did not create or change scheduled jobs/);
+    const instructions = await readFile(path.join(target, "DOITIFY.md"), "utf8");
+    const guide = await readFile(path.join(target, ".doitify/workflows/Doitify-Config-Guide.md"), "utf8");
     const skill = await readFile(path.join(target, ".doitify/skills/automatic-monitoring/SKILL.md"), "utf8");
     const prompt = await readFile(path.join(target, ".doitify/templates/monitoring-prompt.md"), "utf8");
-    assert.match(skill, /10 minutes/);
+    assert.match(instructions, /Required checklist/);
+    assert.match(instructions, /\.doitify\/workflows\/Doitify-Config-Guide\.md/);
+    assert.match(guide, /10 minutes/);
+    assert.match(guide, /24-hour expiry/);
+    assert.match(skill, /same setup session without asking again/);
     assert.match(prompt, /QC rejection/);
     assert.deepEqual(await readdir(path.join(target, ".doitify/agent-scripts")), ["README.md"]);
     assert.deepEqual(await readdir(path.join(target, ".doitify/follow-ups")), ["README.md"]);
