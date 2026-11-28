@@ -1,10 +1,10 @@
 {
   "name": "doitify-cli",
-  "responsibility": "Install and safely update the Doitify instruction workspace using verified installed hashes while preserving user settings, knowledge, host files, credentials and client configuration.",
-  "entryPoints": ["bin/doitify.mjs", "src/init.mjs", "scripts/bundle-workspace.mjs"],
+  "responsibility": "Install and safely update the Doitify instruction workspace and provide an explicitly started bounded scheduler for verified monitoring clients.",
+  "entryPoints": ["bin/doitify.mjs", "src/init.mjs", "src/scheduler.mjs", "scripts/bundle-workspace.mjs"],
   "contract": {
     "primaryFiles": ["bin/doitify.mjs", "src/init.mjs"],
-    "safeToEdit": ["src/legacy-hashes.json", "scripts/", "test/", "README.md", "CONTRIBUTING.md", "package.json"],
+    "safeToEdit": ["src/legacy-hashes.json", "src/scheduler.mjs", "scripts/", "test/", "README.md", "CONTRIBUTING.md", "package.json"],
     "neverTouch": ["../doitify-agent-workspace/.doitify/project.md"]
   },
   "dependencies": ["node>=22", "existing-doitify-agent-workspace-files"]

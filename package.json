@@ -1,6 +1,6 @@
 {
   "name": "@doitify/cli",
-  "version": "0.2.0",
+  "version": "0.2.2",
   "description": "Bring your AI agent into Doitify: safely add MCP instructions, skills and guardrails to any project.",
   "repository": {
     "type": "git",
@@ -32,8 +32,9 @@
   ],
   "scripts": {
     "build": "node scripts/bundle-workspace.mjs",
+    "dev:link": "npm run build && cd scripts/dev-cli && npm link --offline --no-audit --no-fund",
     "prepack": "npm run build",
     "test": "node --test",
-    "check": "node --check bin/doitify.mjs && node --check src/init.mjs && node --check scripts/bundle-workspace.mjs && node --check test/init.test.mjs"
+    "check": "node --check bin/doitify.mjs && node --check src/init.mjs && node --check src/commands.mjs && node --check src/opencode.mjs && node --check src/scheduler.mjs && node --check scripts/bundle-workspace.mjs && node --check scripts/dev-cli/doitifyDev.mjs && node --check test/init.test.mjs && node --check test/scheduler.test.mjs"
   }
 }

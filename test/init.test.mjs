@@ -6,7 +6,8 @@ import { chmod, link, lstat, mkdir, mkdtemp, readFile, readdir, rm, symlink, wri
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { bundleWorkspace, canonicalWorkspace, collectWorkspace } from "../scripts/bundle-workspace.mjs";
+import { bundleWorkspace, collectWorkspace, localWorkspace } from "../scripts/bundle-workspace.mjs";
+import { claudeStartSkill, sharedStartSkill, startPrompt, startSkills } from "../src/commands.mjs";
 import { initWorkspace, planInit, updateWorkspace } from "../src/init.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -23,10 +24,12 @@ async function sandbox(t) {
   return base;
 }
 
-test("bundled files match the canonical source and exclude development files", async () => {
+test("bundled files match the in-repository source and exclude development files", async () => {
+  assert.equal(localWorkspace, path.join(root, "workspace"));
   assert.ok(manifest.files.length > 20);
   for (const file of manifest.files) {
-    const source = await readFile(path.join(canonicalWorkspace, file.path));
+    const sourcePath = startSkills.includes(file.path) ? startPrompt : file.path;
+    const source = await readFile(path.join(localWorkspace, sourcePath));
     const packed = await readFile(path.join(bundle, file.path));
     assert.deepEqual(packed, source);
     assert.equal(createHash("sha256").update(packed).digest("hex"), file.sha256);
@@ -39,8 +42,15 @@ test("new folder gets the workspace and all three discovery references", async (
   const target = path.join(base, "new", "project with spaces");
   const result = await initWorkspace({ target });
   assert.equal(result.dryRun, false);
-  assert.equal(result.actions.filter((item) => item.action === "create").length, manifest.files.length + 4);
+  assert.equal(result.actions.filter((item) => item.action === "create").length, manifest.files.length + 5);
   assert.deepEqual(await readFile(path.join(target, "DOITIFY.md")), await readFile(path.join(bundle, "DOITIFY.md")));
+  assert.deepEqual(await readFile(path.join(target, startPrompt)), await readFile(path.join(bundle, startPrompt)));
+  for (const skill of startSkills) {
+    assert.deepEqual(await readFile(path.join(target, skill)), await readFile(path.join(target, startPrompt)));
+  }
+  await assert.rejects(lstat(path.join(target, ".opencode")), { code: "ENOENT" });
+  const config = JSON.parse(await readFile(path.join(target, "opencode.json"), "utf8"));
+  assert.equal(config.commands["doitify-start"].template, "{file:./.doitify/commands/doitify-start.md}");
   for (const name of ["AGENTS.md", "CLAUDE.md", "README.md"]) {
     assert.match(await readFile(path.join(target, name), "utf8"), /^@DOITIFY\.md$/m);
   }
@@ -539,25 +549,110 @@ test("init and update ship monitoring guidance without enabling or creating a sc
   const target = await sandbox(t);
   for (const command of ["init", "update"]) {
     const output = execFileSync(process.execPath, [binary, command], { cwd: target, encoding: "utf8" });
-    assert.match(output, command === "init" ? /Read DOITIFY\.md and start/ : /Review the updated DOITIFY\.md checklist/);
-    assert.match(output, /Start includes bounded native monitoring/);
-    assert.match(output, /did not create or change scheduled jobs/);
+    if (command === "update") {
+      assert.match(output, /^Already up to date:/);
+      assert.match(output, /No files changed/);
+    }
+    assert.match(output, /Next in agent chat: "Start Doitify: read DOITIFY\.md and \.doitify\/commands\/doitify-start\.md/);
+    assert.match(output, /continue with setup now, even if no files changed/);
+    assert.match(output, /installer updates files only/);
     const instructions = await readFile(path.join(target, "DOITIFY.md"), "utf8");
     const guide = await readFile(path.join(target, ".doitify/workflows/Doitify-Config-Guide.md"), "utf8");
+    const schedulerGuide = await readFile(path.join(target, ".doitify/workflows/Scheduler-Guide.md"), "utf8");
     const skill = await readFile(path.join(target, ".doitify/skills/automatic-monitoring/SKILL.md"), "utf8");
     const prompt = await readFile(path.join(target, ".doitify/templates/monitoring-prompt.md"), "utf8");
     assert.match(instructions, /Required checklist/);
     assert.match(instructions, /\.doitify\/workflows\/Doitify-Config-Guide\.md/);
     assert.match(guide, /10 minutes/);
     assert.match(guide, /24-hour expiry/);
-    assert.match(skill, /same setup session without asking again/);
+    assert.match(guide, /`monitoring@3`/);
+    assert.match(guide, /built-in Doitify CLI scheduler/);
+    assert.match(schedulerGuide, /scheduler prepare/);
+    assert.match(schedulerGuide, /scheduler check/);
+    assert.match(schedulerGuide, /advisory-approved/);
+    assert.match(guide, /ask a direct question\s+in this setup session, before handing off or picking new work/);
+    assert.match(guide, /silence is neither approval nor an opt-out/);
+    assert.match(guide, /After explicit approval, resume this step without another `Start`/);
+    assert.match(guide, /don't seek approval for a job that cannot meet its limits/);
+    assert.match(skill, /same setup session without asking\s+again/);
     assert.match(prompt, /QC rejection/);
     assert.deepEqual(await readdir(path.join(target, ".doitify/agent-scripts")), ["README.md"]);
     assert.deepEqual(await readdir(path.join(target, ".doitify/follow-ups")), ["README.md"]);
   }
   const preview = execFileSync(process.execPath, [binary, "update", "--dry-run"], { cwd: target, encoding: "utf8" });
   assert.match(preview, /no files were written/);
-  assert.doesNotMatch(preview, /Next: ask your agent/);
+  assert.doesNotMatch(preview, /Next in agent chat/);
+  const record = path.join(target, ".doitify/follow-ups/setup.md");
+  await writeFile(record, "monitoring@1: pending-verification\n");
+  execFileSync(process.execPath, [binary, "update"], { cwd: target, encoding: "utf8" });
+  assert.equal(await readFile(record, "utf8"), "monitoring@1: pending-verification\n");
+});
+
+test("update adds supported client entries without replacing existing commands or skills", async (t) => {
+  const target = await sandbox(t);
+  const oldBundle = await nextBundle(t, { [startPrompt]: null, [claudeStartSkill]: null, [sharedStartSkill]: null });
+  await initWorkspace({ target, bundleDirectory: oldBundle });
+  await assert.rejects(lstat(path.join(target, startPrompt)), { code: "ENOENT" });
+  const customCommand = path.join(target, ".opencode/commands/review.md");
+  await mkdir(path.dirname(customCommand), { recursive: true });
+  await writeFile(customCommand, "My review command\n");
+  const customSkill = path.join(target, claudeStartSkill);
+  await mkdir(path.dirname(customSkill), { recursive: true });
+  await writeFile(customSkill, "My custom Claude setup skill\n");
+
+  const output = execFileSync(process.execPath, [binary, "update"], { cwd: target, encoding: "utf8" });
+  assert.match(output, /create\s+\.doitify\/commands\/doitify-start\.md/);
+  assert.match(output, /create\s+opencode\.json/);
+  assert.match(output, /Next in OpenCode: \/doitify-start/);
+  assert.match(output, /Next in Codex: \$doitify-start/);
+  assert.match(output, /Next in Devin: @skills:doitify-start \(web\) or \/agents:doitify-start \(CLI\)/);
+  assert.doesNotMatch(output, /Next in Claude Code/);
+  assert.deepEqual(await readFile(path.join(target, startPrompt)), await readFile(path.join(bundle, startPrompt)));
+  assert.deepEqual(await readFile(path.join(target, sharedStartSkill)), await readFile(path.join(target, startPrompt)));
+  assert.equal(await readFile(customSkill, "utf8"), "My custom Claude setup skill\n");
+  assert.equal(await readFile(customCommand, "utf8"), "My review command\n");
+
+  await writeFile(path.join(target, startPrompt), "My personal Doitify command\n");
+  const revisedBundle = await nextBundle(t, { [startPrompt]: "Official revision\n" });
+  await assert.rejects(updateWorkspace({ target, bundleDirectory: revisedBundle }), /doitify-start\.md/);
+  assert.equal(await readFile(path.join(target, startPrompt), "utf8"), "My personal Doitify command\n");
+});
+
+test("registers OpenCode commands without rewriting JSONC comments or other settings", async (t) => {
+  const target = await sandbox(t);
+  const file = path.join(target, "opencode.jsonc");
+  const prefix = '{\r\n  "nested": { "commands": {} },\r\n  "commands": {';
+  const suffix = '\r\n    // Keep this comment\r\n    "review": { "template": "Look at https://example.com/#a,b" },\r\n  },\r\n}\r\n';
+  await writeFile(file, prefix + suffix);
+  const otherConfig = path.join(target, "opencode.json");
+  const otherContent = '{"commands":{"check":{"template":"Run checks"}}}\n';
+  await writeFile(otherConfig, otherContent);
+
+  await initWorkspace({ target });
+  const merged = await readFile(file, "utf8");
+  assert.ok(merged.startsWith(prefix));
+  assert.ok(merged.endsWith(suffix));
+  assert.match(merged.slice(prefix.length, -suffix.length), /"doitify-start":.*"template":"\{file:/);
+  assert.equal(await readFile(otherConfig, "utf8"), otherContent);
+  await updateWorkspace({ target });
+  assert.equal(await readFile(file, "utf8"), merged);
+});
+
+test("preserves a custom OpenCode start command or an unreadable config", async (t) => {
+  for (const [content, reason] of [
+    ['{"commands":{"doitify-start":{"template":"My custom setup"}}}\n', /Kept your existing/],
+    ['{ "commands": [ }', /Could not safely read/],
+  ]) {
+    const target = await sandbox(t);
+    const file = path.join(target, "opencode.jsonc");
+    await writeFile(file, content);
+    const result = await initWorkspace({ target });
+    const status = result.actions.find((item) => item.path === "opencode.jsonc");
+    assert.equal(status.action, "preserve");
+    assert.match(status.detail, reason);
+    assert.equal(await readFile(file, "utf8"), content);
+    await assert.rejects(lstat(path.join(target, "opencode.json")), { code: "ENOENT" });
+  }
 });
 
 test("real CLI updates an older verified installation and leaves user knowledge intact", async (t) => {

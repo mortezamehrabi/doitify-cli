@@ -2,15 +2,19 @@ import { createHash, randomUUID } from "node:crypto";
 import { lstat, mkdir, open, readFile, unlink, rename } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { startPrompt, startSkills } from "./commands.mjs";
+import { doitifyCommandStatus, openCodeCommandContent, readOpenCodeConfig } from "./opencode.mjs";
 
 const defaultBundle = fileURLToPath(new URL("../dist/workspace/", import.meta.url));
 const hostFiles = ["AGENTS.md", "CLAUDE.md", "README.md"];
 const begin = "<!-- doitify:start -->";
 const end = "<!-- doitify:end -->";
-const block = `${begin}\n## Doitify\n\n@DOITIFY.md\n\nFor Doitify work, read DOITIFY.md alongside existing project rules.\n${end}\n`;
+const block = `${begin}\n## Doitify\n\n@DOITIFY.md\n\nFor Doitify work, read DOITIFY.md alongside existing project rules. A standalone "Start" / "شروع کن", or a request to run the Doitify update in agent chat, requires following its setup checklist.\n${end}\n`;
 const hash = (data) => createHash("sha256").update(data).digest("hex");
 const maxFileBytes = 1024 * 1024;
 const statePath = ".doitify/install-state.json";
+// Accept metadata from the local preview that installed the old OpenCode command.
+const retiredOpenCodeCommand = ".opencode/commands/doitify-start.md";
 const packageVersion = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8")).version;
 const legacyReleases = JSON.parse(await readFile(new URL("./legacy-hashes.json", import.meta.url), "utf8")).releases;
 // Add future agent/user-owned paths here. A trailing slash protects the whole tree.
@@ -42,7 +46,7 @@ async function statOrNull(file) {
   }
 }
 
-async function safePath(file) {
+export async function safePath(file) {
   const absolute = path.resolve(file);
   let current = path.parse(absolute).root;
   for (const part of absolute.slice(current.length).split(path.sep).filter(Boolean)) {
@@ -57,7 +61,7 @@ async function safePath(file) {
   return absolute;
 }
 
-async function existingFile(file) {
+export async function existingFile(file) {
   await safePath(file);
   const stat = await statOrNull(file);
   if (!stat) return null;
@@ -71,6 +75,8 @@ function validBundlePath(relative) {
   if (typeof relative !== "string" || relative.includes("\\") ||
       relative.split("/").some((part) => !part || part === "." || part === "..")) return false;
   return relative === "DOITIFY.md" ||
+    relative === startPrompt ||
+    startSkills.includes(relative) ||
     relative === ".doitify/project.md" || relative === ".doitify/connection.md" ||
     userDataDirectories.some((directory) => relative === `${directory}README.md`) ||
     /^\.doitify\/(policies|skills|templates|workflows)\/[\w./-]+\.md$/.test(relative);
@@ -134,12 +140,40 @@ async function loadState(target) {
       Array.isArray(state.managedFiles) ||
       Object.keys(state.managedFiles).length > 200 ||
       Object.entries(state.managedFiles).some(([relative, digest]) =>
-        !validBundlePath(relative) || typeof digest !== "string" || !/^[a-f0-9]{64}$/.test(digest))) {
+        (!validBundlePath(relative) && relative !== retiredOpenCodeCommand) ||
+        typeof digest !== "string" || !/^[a-f0-9]{64}$/.test(digest))) {
     throw new Error(`Invalid ${statePath}; restore it from backup before updating.`);
   }
   // Protection wins even if an older installer used to manage this path.
   const hashes = Object.fromEntries(Object.entries(state.managedFiles).filter(([relative]) => !isUserData(relative)));
   return { previous, hashes };
+}
+
+async function planOpenCodeCommand(target) {
+  let existing;
+  for (const relative of ["opencode.jsonc", "opencode.json"]) {
+    const destination = path.join(target, relative);
+    const previous = await existingFile(destination);
+    if (!previous) continue;
+    try {
+      const parsed = readOpenCodeConfig(previous.content);
+      const status = doitifyCommandStatus(parsed);
+      if (status === "configured") return { action: "unchanged", path: relative };
+      if (status === "custom") {
+        return { action: "preserve", path: relative, detail: "Kept your existing /doitify-start command; use the Doitify start prompt in chat if needed." };
+      }
+      existing ??= { path: relative, destination, previous, parsed };
+    } catch {
+      return { action: "preserve", path: relative, detail: "Could not safely read the OpenCode config; use the Doitify start prompt in chat." };
+    }
+  }
+  return {
+    action: existing ? "update" : "create",
+    path: existing?.path ?? "opencode.json",
+    destination: existing?.destination ?? path.join(target, "opencode.json"),
+    previous: existing?.previous ?? null,
+    content: openCodeCommandContent(existing?.parsed),
+  };
 }
 
 async function planWorkspace({ target = process.cwd(), bundleDirectory = defaultBundle } = {}, update = false) {
@@ -177,7 +211,10 @@ async function planWorkspace({ target = process.cwd(), bundleDirectory = default
       if (previous.content.equals(file.content)) action = "unchanged";
       else if (isUserData(file.path)) action = "preserve";
       else if (update && matchesInstalledContent(file.path, previous.content, state.hashes)) action = "update";
-      else {
+      else if (startSkills.includes(file.path)) {
+        actions.push({ action: "preserve", path: file.path, detail: "Kept your existing Doitify skill." });
+        continue;
+      } else {
         action = "conflict";
         conflicts.push(file.path);
       }
@@ -201,6 +238,7 @@ async function planWorkspace({ target = process.cwd(), bundleDirectory = default
         : "Use doitify update for an installed workspace, or resolve manually."
     }\nNo --force overwrite is available.`);
   }
+  if (files.some((file) => file.path === startPrompt)) actions.push(await planOpenCodeCommand(target));
   const content = Buffer.from(`${JSON.stringify({
     schemaVersion: 1,
     packageVersion,
@@ -273,7 +311,8 @@ async function applyPlan(plan, options) {
   return {
     target: plan.target,
     dryRun: Boolean(options.dryRun),
-    actions: plan.actions.map(({ action, path: relative }) => ({ action, path: relative })),
+    actions: plan.actions.map(({ action, path: relative, detail }) =>
+      detail ? { action, path: relative, detail } : { action, path: relative }),
   };
 }
 

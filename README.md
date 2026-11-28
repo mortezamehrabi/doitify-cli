@@ -40,9 +40,21 @@ background service or additional task database.
 
 ### 2. Ask your agent to start
 
-Open your agent in the same folder and say:
+Both `init` and `update` install the same Doitify setup workflow for these
+clients. Existing commands or skills with the same name are kept.
 
-> Read DOITIFY.md and start.
+| Client | Start in the agent chat |
+|---|---|
+| OpenCode | `/doitify-start` |
+| Claude Code | `/doitify-start` |
+| Codex | `$doitify-start`, or select it from `/skills` |
+| Devin | `@skills:doitify-start` in the web app, or `/agents:doitify-start` in Devin CLI |
+
+For hosted clients such as Devin, make the installed workspace and skill files
+available in the repository or environment the agent actually opens. In any
+other client with access to your project files, say:
+
+> Read `DOITIFY.md` and `.doitify/commands/doitify-start.md`, then start Doitify.
 
 Once your client has loaded the instructions, “Start” or “شروع کن” works too.
 The agent guides you through:
@@ -100,6 +112,28 @@ Scheduling needs real noninteractive MCP/model support, spending/run limits and
 single-flight protection. The installer does not schedule anything or start an
 agent. The installed `Doitify-Config-Guide.md`, `automatic-monitoring` skill
 and `monitoring-prompt.md` describe and control the agent-side workflow.
+
+If the client cannot schedule these checks itself, Doitify CLI provides a
+dependency-free scheduler. During setup, the agent prepares and verifies a
+supported client invocation, asks for approval, and runs these commands:
+
+```bash
+doitify scheduler prepare
+doitify scheduler check
+doitify scheduler start
+doitify scheduler status
+doitify scheduler logs
+doitify scheduler stop
+```
+
+The default schedule expires after 24 hours, with checks every 10 minutes,
+a 120-second process deadline and at most 144 runs. Client permissions,
+tool-call limits and model cost still require verification. The CLI controls
+local processes; it does not authenticate as the user or run standalone in
+a hosted client that cannot launch local commands. For OS-managed scheduling
+use approved external mode (`start --external`, then `scheduler tick` from an
+existing timer). See the installed `Scheduler-Guide.md`.
+
 After a restart, start/continue checks live MCP and job health first, reuses
 working setup and resumes unfinished work. Missing-job recovery stays within
 saved authorization; it does not recreate healthy jobs or reset project data.
