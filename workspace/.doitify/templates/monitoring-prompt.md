@@ -2,8 +2,8 @@
 
 Use this instruction file with the verified client invocation from
 `automatic-monitoring`. It is a prompt, not an executable or a scheduler.
-Read its current installed contents on every tick; do not freeze a copied version
-in cron. Read the current automatic-monitoring skill too.
+Read its current installed contents and the automatic-monitoring skill on every
+tick. Reference these files from the scheduler action so updates take effect.
 
 ---
 

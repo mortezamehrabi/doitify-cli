@@ -565,10 +565,13 @@ test("init and update ship monitoring guidance without enabling or creating a sc
     assert.match(instructions, /\.doitify\/workflows\/Doitify-Config-Guide\.md/);
     assert.match(guide, /10 minutes/);
     assert.match(guide, /24-hour expiry/);
-    assert.match(guide, /`monitoring@3`/);
+    assert.match(guide, /`monitoring@4`/);
+    assert.match(guide, /OpenCode[\s\S]*`automation\.list`[\s\S]*`\/automation`/);
+    assert.match(guide, /Consider an OS timer or cron only if native scheduling cannot be used/);
     assert.match(guide, /built-in Doitify CLI scheduler/);
     assert.match(schedulerGuide, /scheduler prepare/);
     assert.match(schedulerGuide, /scheduler check/);
+    assert.match(schedulerGuide, /\*\*Native automation:\*\*[\s\S]*scheduler tick --target PATH/);
     assert.match(schedulerGuide, /advisory-approved/);
     assert.match(guide, /ask a direct question\s+in this setup session, before handing off or picking new work/);
     assert.match(guide, /silence is neither approval nor an opt-out/);

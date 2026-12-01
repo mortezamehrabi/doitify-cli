@@ -5,9 +5,9 @@ description: Set up, reconcile and verify low-cost scheduled MCP checks for new 
 
 ## Purpose
 Arrange a real, user-authorized wakeup so the agent can discover actionable changes
-without the user repeatedly saying "check". Use existing client/platform
-scheduling or the Doitify CLI scheduler, optionally driven by an authorized
-OS timer. Do not build another agent runtime, queue or permission system.
+without the user repeatedly saying "check". Prefer the current client's native
+automation. Use the Doitify CLI runner when needed, with the timer chosen by the
+Config Guide. Do not build another agent runtime, queue or permission system.
 
 ## Trigger
 Agent onboarding after `doitify init`, the first agent session after `doitify update`,
@@ -55,14 +55,12 @@ and [the monitoring prompt](../../templates/monitoring-prompt.md).
 
 ### 2. Verify the real execution path
 
-- Prefer a supported native client/platform scheduler. Otherwise load the
-  [Scheduler Guide](../../workflows/Scheduler-Guide.md) and inspect the built-in
-  CLI scheduler. It manages the bounded timing and process lifecycle; you
-  verify and configure the client's unattended invocation.
-- Use an existing OS user timer or cron to drive external mode only with
-  explicit authorization when required. Do not install dependencies or invent
-  another runner. Never assume the CLI scheduler can enforce model tool limits
-  or read-only permissions without verified client support.
+- Follow the Config Guide's timer order. When native automation provides the
+  timer but needs a bounded runner, use the
+  [Scheduler Guide](../../workflows/Scheduler-Guide.md) for native-triggered
+  external mode. Use OS scheduling only as an explicitly approved last resort
+  when the native paths are unusable. Never assume the CLI scheduler can enforce
+  model tool limits or read-only permissions without verified client support.
 - Discover and inspect the client's live scheduling tools before declaring
   scheduling unsupported. An empty job list means no job is registered; it
   does not mean the scheduler is unavailable. Record the specific failed
@@ -101,10 +99,10 @@ and [the monitoring prompt](../../templates/monitoring-prompt.md).
   and rate limits. Apply the default expiry or the explicitly approved limits.
   Never shorten the approved interval or raise budgets without authorization;
   pause if limits cannot be enforced.
-- Save the real job ID/identifier, owning account, absolute workspace, Board ID,
-  client/model, prompt path, cadence/timezone/hours, limits, last/next run,
-  approved restart-restoration policy, cancellation conditions and exact
-  inspect/disable/remove instructions in
+- Save the scheduler backend, real job ID/identifier, owning account, absolute
+  workspace, Board ID, client/model, prompt path, cadence/timezone/hours, limits,
+  last/next run, approved restart-restoration policy, cancellation conditions
+  and exact inspect/disable/remove instructions in
   `.doitify/follow-ups/`; link it from project settings.
 - Inspect the registered job and its next run; verify an actual scheduler-triggered
   read-only execution before declaring monitoring operational. Until then mark

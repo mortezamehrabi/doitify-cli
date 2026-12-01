@@ -29,9 +29,10 @@ checklist**, even if the installer says nothing changed.
    state. A configured status, an old checklist or a successful installer run
    is not proof that setup is complete. Execute missing or revised steps.
 3. Save the checklist outcomes. Before picking new work, register or verify the
-   monitoring job when authorized. Inspect the built-in Doitify CLI scheduler
-   using the [Scheduler Guide](.doitify/workflows/Scheduler-Guide.md) if native
-   scheduling is blocked. If a viable fallback needs approval,
+   monitoring job when authorized. Use the agent client's own automation when
+   it can run the approved check, without installing an OS timer or cron job.
+   The Config Guide defines when to use the Doitify CLI fallback. If a viable
+   option needs approval,
    ask the user directly during setup and save the unanswered decision. If there
    is no viable fallback, record the exact blocker or saved opt-out. Do not wait
    for daily-report work hours to make the monitoring decision.

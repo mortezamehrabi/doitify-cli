@@ -99,9 +99,10 @@ every action.
 
 On `Start` / `شروع کن`, the agent follows the checklist in `DOITIFY.md` before
 picking work. If there is no saved decision and unattended access is verified,
-it registers one native read-only check every 10 minutes for 24 hours. It
-reuses existing jobs and respects saved opt-outs. OS timers/cron and broader
-unattended access or limits require explicit authorization.
+it uses the agent's built-in automation (for example, OpenCode's `/automation`
+when available) for one bounded read-only check every 10 minutes for 24 hours.
+Native automation does not require an OS timer or cron job. Setup reuses
+healthy existing jobs and respects saved opt-outs.
 
 Checks cover new tasks, relevant messages, waiting answers, task changes and QC
 feedback—even after a review handoff leaves the assigned-task list. Clear,
@@ -113,9 +114,11 @@ single-flight protection. The installer does not schedule anything or start an
 agent. The installed `Doitify-Config-Guide.md`, `automatic-monitoring` skill
 and `monitoring-prompt.md` describe and control the agent-side workflow.
 
-If the client cannot schedule these checks itself, Doitify CLI provides a
-dependency-free scheduler. During setup, the agent prepares and verifies a
-supported client invocation, asks for approval, and runs these commands:
+If native automation can provide the timer but needs a bounded runner, it can
+trigger the Doitify CLI in external mode. If native scheduling is unavailable,
+the CLI can also supply the local timer. During setup, the agent prepares and
+verifies a supported client invocation, asks for approval, and uses these
+commands:
 
 ```bash
 doitify scheduler prepare
@@ -131,8 +134,10 @@ a 120-second process deadline and at most 144 runs. Client permissions,
 tool-call limits and model cost still require verification. The CLI controls
 local processes; it does not authenticate as the user or run standalone in
 a hosted client that cannot launch local commands. For OS-managed scheduling
-use approved external mode (`start --external`, then `scheduler tick` from an
-existing timer). See the installed `Scheduler-Guide.md`.
+use explicitly approved external mode (`start --external`, then `scheduler tick`
+from an existing OS timer) only when native scheduling cannot be used. The same
+external mode can be driven by native automation instead. See the installed
+`Scheduler-Guide.md`.
 
 After a restart, start/continue checks live MCP and job health first, reuses
 working setup and resumes unfinished work. Missing-job recovery stays within

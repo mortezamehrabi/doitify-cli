@@ -11,6 +11,7 @@ login, model account or independent access to Doitify.
    `doitifyDev scheduler --help` during local development). Call
    `scheduler status` from this workspace, inspect native jobs and reuse an
    existing owned schedule. Never register two jobs for the same mission.
+   Follow the [Config Guide](Doitify-Config-Guide.md) for the timer choice.
 2. Verify the bound account and Board. Inspect the user's actual agent client
    documentation and installed command help. Find a noninteractive executable,
    explicit model or deterministic client, a plain-text result mode and
@@ -32,8 +33,9 @@ login, model account or independent access to Doitify.
    marker and stores only an outcome and configuration fingerprint. A successful
    exit alone is not proof. If the client cannot run securely unattended, stop
    this path and ask about a verified native option or remain manual.
-6. Run `doitify scheduler start`; the first tick is eligible immediately, so
-   save the monitoring approval and scope before this command. Read back
+6. Save the monitoring approval and scope before starting. Use `doitify scheduler
+   start` for the local timer, or the external mode below for a separate timer.
+   The first tick is eligible immediately in either mode. Read back
    `doitify scheduler status`, save the job ID, next run and effective limits,
    and tell the user how to stop it. Mark pending-verification until the
    actual automatic tick and its read-only checkpoint have been verified.
@@ -83,15 +85,28 @@ The CLI schedules read-only monitoring only. It can record local follow-up
 findings using the existing prompt; it must not implement tasks, modify Doitify,
 send messages, submit reports or launch more agents in an unattended tick.
 
-## Local versus existing system scheduler
+## Choose how to trigger the CLI runner
 
+- **Native automation:** If the agent's automation can execute a fixed command
+  in the intended environment, use it as the timer. After `scheduler check`,
+  run `doitify scheduler start --external`, then register a single native
+  interval action to invoke `doitify scheduler tick --target PATH` using the
+  verified absolute CLI/Node and workspace paths. Match the approved interval
+  and set the native action to expire no later than the CLI job's expiry.
+  Verify that the automation allows the tick to finish within its own deadline
+  and that scheduled checks run at the expected cadence. Do not launch the
+  detached CLI worker or install cron for this schedule. Record both IDs and
+  verify the native next run and the CLI's actual tick outcome. If registration
+  fails, reconcile native state before retrying and stop any prepared CLI job
+  that has no timer.
 - `doitify scheduler start` launches one detached Node worker. It can survive
   closing the agent session when the host permits background processes. It
   cannot wake a powered-off machine or restart itself after a reboot, logout,
   host process cleanup, or CLI removal.
-- If the user requires OS-managed scheduling/reboot behavior, first verify and
-  explicitly obtain permission for the host's existing user timer, cron or
-  launcher. Use `doitify scheduler start --external` to prepare the owned job,
+- If native scheduling cannot be used and the user requires OS-managed
+  scheduling/reboot behavior, verify the host's existing user timer, cron or
+  launcher and obtain explicit permission to use it. Use
+  `doitify scheduler start --external` to prepare the owned job,
   then register a platform timer that invokes `doitify scheduler tick --target
   PATH` with the real absolute CLI/Node and workspace path. Use the supported
   OS mechanism and quote fixed arguments. The tick observes expiry, cadence,
@@ -111,8 +126,9 @@ transcripts. A failure, changed config, missing proof, timeout or exhaustion
 stops the job; it will not restart or silently increase the budget.
 
 `doitify scheduler stop` requests termination and prevents new ticks. Verify
-that status becomes stopped; remove only the owned external timer if one was
-registered. On an unusual crash, `doitify scheduler recover` clears a stale
+that status becomes stopped; pause or remove only the owned external timer if
+one was registered, using the native automation controls for a native timer.
+On an unusual crash, `doitify scheduler recover` clears a stale
 lock only if its recorded owner and child can be proven inactive. An ambiguous
 lock or an unconfirmed process termination requires host inspection; do not
 blindly delete it or kill an unrelated PID. After reboot, inspect real job
