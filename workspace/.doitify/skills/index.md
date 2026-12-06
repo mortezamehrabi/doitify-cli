@@ -16,3 +16,5 @@ Paths are relative to this directory.
 | Required work reports, once or many times per day | [daily-work-report](daily-work-report/SKILL.md) |
 | Checking existing Office capabilities, if requested | [virtual-office-presence](virtual-office-presence/SKILL.md) |
 | Interrupted work or ambiguous operation | [execution-recovery](execution-recovery/SKILL.md) |
+| Reviewing work quality, feedback or project performance | [quality-improvement](quality-improvement/SKILL.md) |
+| User-requested review of costs, workload, coordination or monitoring | [project-review](project-review/SKILL.md) |

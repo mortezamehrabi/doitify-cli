@@ -1,0 +1,28 @@
+name: CLI checks
+on:
+  push:
+  pull_request:
+
+jobs:
+  portable:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm run check
+      - run: node --test test/review.test.mjs
+      - run: node --test --test-name-pattern="portable CLI smoke" test/init.test.mjs
+      - run: npm pack --dry-run
+  full-suite:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test

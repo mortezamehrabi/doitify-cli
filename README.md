@@ -38,6 +38,21 @@ npx @doitify/cli@latest init
 No changes to your application's dependencies. No runtime dependencies,
 background service or additional task database.
 
+During interactive `init` and `update`, you can also connect the Doitify AI
+Provider for OpenCode. Accept the suggested gateway URL or enter a local
+gateway such as `http://127.0.0.1:8001/AI/gateway/v1`, choose a personal or
+board wallet after browser authorization. Requests are paid from the selected
+wallet's available balance without a separate session spending cap.
+The CLI installs the provider and its authentication plugin, and synchronizes
+the model catalog. On subsequent updates it can reuse your existing
+authorization. The plugin also refreshes its model inventory when OpenCode
+loads the workspace, retaining the last successful catalog if the gateway
+is offline. No periodic polling is needed. Use `/models` to select a model,
+or `/reload` to refresh an already loaded workspace.
+
+Use `--no-provider` to skip this optional step. Dry runs and non-interactive
+invocations skip account connection automatically.
+
 ### 2. Ask your agent to start
 
 Both `init` and `update` install the same Doitify setup workflow for these
@@ -223,6 +238,43 @@ leave a partial installation that needs inspection.
 | `doitify update --target "/path/to/project"` | Update another workspace |
 | `doitify --version` | Show the CLI version |
 | `doitify --help` | Show usage |
+| `doitify doctor` | Read-only local workspace diagnostics and update preview |
+| `doitify status` | Show saved project settings and local workspace health |
+| `doitify review --input PATH` | Calculate a read-only review from supplied evidence |
+
+Both diagnostics commands accept `--target PATH`. They do not authenticate,
+contact MCP, or prove that an external timer is actually running. Diagnostics
+include runtime compatibility, local client integration files and the existing
+scheduler's local status. Saved settings are labeled separately from live MCP.
+
+### Optional project review
+
+Supply a JSON snapshot covering a single chosen period and currency:
+
+```json
+{
+  "period": "December 2026",
+  "currency": "USD",
+  "budgetMinor": 500,
+  "tasks": [{"id": "task-1", "firstReview": "accepted"}],
+  "usage": [{"id": "usage-1", "costMinor": 125}],
+  "knowledge": [{"id": "note-1", "subject": "Deadline", "value": "Friday", "source": "charter", "verifiedAt": "2026-12-01"}]
+}
+```
+
+Run `doitify review --input review.json`. IDs must be unique within each list;
+costs and budgets use integer minor currency units (for USD, cents). Missing
+costs and first-review outcomes remain unknown. Knowledge checks flag exact
+duplicate values, different values for the same subject, and missing sources
+or verification dates for human review. Results describe only the supplied
+snapshot; the CLI does not enforce provider budgets or fetch usage records.
+
+Optional evidence fields: `usage[].source` (invoice or receipt reference),
+`usageComplete` (explicit coverage declaration), `tasks[].completed`,
+`tasks[].effortMinutes`, and `asOf` with `maxKnowledgeAgeDays` for knowledge
+freshness checks. The period budget assessment requires a complete declared
+usage snapshot with source references. A reference is not independently
+authenticated by the CLI.
 
 Prefer a global installation?
 

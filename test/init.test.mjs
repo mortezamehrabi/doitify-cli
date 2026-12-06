@@ -2,13 +2,14 @@ import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmod, link, lstat, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, link, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { bundleWorkspace, collectWorkspace, localWorkspace } from "../scripts/bundle-workspace.mjs";
 import { claudeStartSkill, sharedStartSkill, startPrompt, startSkills } from "../src/commands.mjs";
 import { initWorkspace, planInit, updateWorkspace } from "../src/init.mjs";
+import { workspaceDiagnostics } from "../src/diagnostics.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const binary = path.join(root, "bin/doitify.mjs");
@@ -18,8 +19,41 @@ const protectedDirectories = ["project-knowledge", "follow-ups", "plans", "repor
 let manifest;
 before(async () => { manifest = await bundleWorkspace(); });
 
+test("diagnostics distinguish missing, healthy and conflicting local files without writes", async (t) => {
+  const target = await sandbox(t);
+  const workspaceCheck = (result) => result.checks.find(({ name }) => name === "workspace");
+  assert.equal(workspaceCheck(await workspaceDiagnostics(target)).status, "missing");
+  await initWorkspace({ target });
+  const healthy = await workspaceDiagnostics(target);
+  assert.equal(workspaceCheck(healthy).status, "ok");
+  assert.equal(healthy.liveMcp, "not checked");
+  const instructions = path.join(target, "DOITIFY.md");
+  await writeFile(instructions, "Local change");
+  assert.equal(workspaceCheck(await workspaceDiagnostics(target)).status, "error");
+  assert.equal(await readFile(instructions, "utf8"), "Local change");
+});
+
+test("portable CLI smoke: install, update, doctor and status preserve project data", async (t) => {
+  const base = await sandbox(t);
+  const target = path.join(base, "project with spaces");
+  const run = (...args) => execFileSync(process.execPath, [binary, ...args, "--target", target], { encoding: "utf8" });
+  run("init");
+  const settings = path.join(target, ".doitify/project.md");
+  const original = await readFile(settings, "utf8");
+  await writeFile(settings, original.replace("Agent role: not set", "Agent role: Writing and research"));
+  const saved = await readFile(settings, "utf8");
+  run("update", "--dry-run");
+  run("update");
+  assert.equal(await readFile(settings, "utf8"), saved);
+  const doctor = JSON.parse(run("doctor"));
+  const status = JSON.parse(run("status"));
+  assert.equal(doctor.checks.find(({ name }) => name === "workspace").status, "ok");
+  assert.equal(status.project["Agent role"], "Writing and research");
+  assert.equal(status.liveMcp, "not checked");
+});
+
 async function sandbox(t) {
-  const base = await mkdtemp(path.join(tmpdir(), "doitify-cli-test-"));
+  const base = await mkdtemp(path.join(await realpath(tmpdir()), "doitify-cli-test-"));
   t.after(() => rm(base, { recursive: true, force: true }));
   return base;
 }

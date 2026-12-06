@@ -14,6 +14,7 @@ Task, tests/evidence, limitations, reviewer and human-confirmed destination.
 
 ## Steps
 1. Review acceptance and connected DOD; report failed/unrun checks honestly.
+   Use `quality-improvement` for criterion-level evidence and reusable confirmed feedback.
 2. Use `.doitify/templates/handoff.md` for a concise factual result.
 3. When the mission permits discussion writes, post one concise handoff through
    existing Task Discussion. Reuse the message reference; do not post duplicates.

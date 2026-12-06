@@ -254,7 +254,7 @@ async function planWorkspace({ target = process.cwd(), bundleDirectory = default
 export const planInit = (options = {}) => planWorkspace(options);
 export const planUpdate = (options = {}) => planWorkspace(options, true);
 
-async function writeAction(action) {
+export async function writeAction(action) {
   const { destination, content, previous } = action;
   await safePath(destination);
   await mkdir(path.dirname(destination), { recursive: true });

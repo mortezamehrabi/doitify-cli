@@ -13,7 +13,11 @@ New session, MCP version change, permission error or missing operation.
 Approved Board IDs, authenticated client and live MCP tool discovery response.
 
 ## Steps
-1. Discover tools and input schemas through the host MCP interface.
+1. Discover the relevant tools and input schemas through the host MCP interface.
+   If the client supports tool search, query by the current operation rather
+   than loading the entire catalog. Reuse already discovered schemas within
+   the session; refresh after a capability or validation error. Do not store
+   a second catalog of tool names in project memory.
 2. Call `whoami` if present; inspect identity, scope and token expiry.
 3. Verify configured Boards with targeted `get_board_overview` reads. Use
    account-wide `list_boards` only for onboarding selection authorized by the
@@ -30,6 +34,9 @@ Host MCP discovery; discovered read tools such as `whoami`, `list_boards`,
 
 ## Output
 Capability evidence and permitted next action, with unsupported features explicit.
+For a client switching tasks, retain only the relevant capability names and
+the observed limitation; do not carry full schemas or raw tool responses
+into unrelated context. Never treat a stale discovery result as live access.
 
 ## Failure and recovery
 Do not invent tool names, routes or statuses. Ask the user to reconnect or
