@@ -38,6 +38,18 @@ npx @doitify/cli@latest init
 No changes to your application's dependencies. No runtime dependencies,
 background service or additional task database.
 
+Interactive `init` and `update` can open OpenCode in the target folder for MCP
+and Board setup. If Doitify needs authorization, complete it once from
+OpenCode’s `/mcps`. OpenCode uses that same connection for setup and later work;
+the CLI has no separate MCP sign-in.
+
+Run `init` in each folder to choose a different Board for each. OpenCode can
+reuse its Doitify sign-in across folders using the same server name, and saves
+each folder’s Board and verified account in its own `.doitify/project.md`.
+Future setup runs verify that account and Board without asking you to choose
+again. If you use another client, run the setup workflow in that client.
+Use `--no-mcp` to skip the OpenCode setup offer.
+
 During interactive `init` and `update`, you can also connect the Doitify AI
 Provider for OpenCode. Accept the suggested gateway URL or enter a local
 gateway such as `http://127.0.0.1:8001/AI/gateway/v1`, choose a personal or
@@ -50,8 +62,8 @@ loads the workspace, retaining the last successful catalog if the gateway
 is offline. No periodic polling is needed. Use `/models` to select a model,
 or `/reload` to refresh an already loaded workspace.
 
-Use `--no-provider` to skip this optional step. Dry runs and non-interactive
-invocations skip account connection automatically.
+Use `--no-provider` to skip this separate, optional model-provider step. Dry
+runs and non-interactive invocations skip both interactive setup offers.
 
 ### 2. Ask your agent to start
 
@@ -72,13 +84,14 @@ other client with access to your project files, say:
 > Read `DOITIFY.md` and `.doitify/commands/doitify-start.md`, then start Doitify.
 
 Once your client has loaded the instructions, “Start” or “شروع کن” works too.
-The agent guides you through:
+The agent verifies its MCP connection, uses the Board already saved for the
+folder (or asks you to choose if none is saved), then helps you set the
+mission and start work:
 
-1. **Connect:** configure the Doitify MCP and complete browser sign-in.
-2. **Choose your project:** select the Doitify Board for this local folder.
-3. **Set the mission:** read the project charter and clarify what you want the
+1. **Connect:** reuse the agent client’s Doitify MCP sign-in or authorize it if needed.
+2. **Set the mission:** read the project charter and clarify what you want the
    agent to do—not every project or role is software development.
-4. **Get to work:** save the Board binding and project context for future sessions.
+3. **Get to work:** save the mission and project context for future sessions.
 
 You complete sign-in and authorization yourself. If your client cannot configure
 MCP automatically, the agent provides the settings for you to add manually:
@@ -90,8 +103,8 @@ MCP automatically, the agent provides the settings for you to add manually:
 | Transport | HTTP (streamable) |
 | Authentication | OAuth 2.1 |
 
-**The installer itself does not configure MCP, log in or contact Doitify.**
-Never put passwords or access tokens in the workspace.
+Your agent client manages the MCP connection and keeps credentials outside
+the project.
 
 ## What the workspace teaches your agent
 
@@ -207,9 +220,10 @@ without a recorded hash, it can also recognize exact copies from supported
 official releases. Locally edited or unverified files cause a conflict instead
 of being overwritten.
 
-**Your local project data and host instructions are protected:** `update` never
-changes `.doitify/project.md`, existing content in the five user-owned folders
-shown above, or host `AGENTS.md`, `CLAUDE.md` and `README.md`. If an entire user-owned
+**Your local project data and host instructions are protected:** the instruction
+update preserves `.doitify/project.md`, existing content in the five user-owned
+folders shown above, and host `AGENTS.md`, `CLAUDE.md` and `README.md`. The agent
+saves a Board binding after you select one for an unbound folder. If an entire user-owned
 folder is missing, it creates that folder with its public starter README.
 Existing folders are left alone, even if their README was removed. Other local
 files are left alone and retired instructions are never deleted.
@@ -230,8 +244,9 @@ leave a partial installation that needs inspection.
 
 | Command | Purpose |
 |---|---|
-| `doitify init` | Add the workspace to the current folder |
-| `doitify update` | Safely update installed instructions |
+| `doitify init` | Install the workspace and offer to open OpenCode for this folder’s Board setup |
+| `doitify update` | Safely update instructions and offer to open OpenCode to verify or complete the Board binding |
+| `doitify init --no-mcp --no-provider` | Install files without signing in |
 | `doitify init --dry-run` | Preview installation without writing |
 | `doitify update --dry-run` | Preview an update without writing |
 | `doitify init --target "/path/to/project"` | Install into another folder |

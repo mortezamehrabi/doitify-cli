@@ -589,7 +589,7 @@ test("init and update ship monitoring guidance without enabling or creating a sc
     }
     assert.match(output, /Next in agent chat: "Start Doitify: read DOITIFY\.md and \.doitify\/commands\/doitify-start\.md/);
     assert.match(output, /continue with setup now, even if no files changed/);
-    assert.match(output, /installer updates files only/);
+    assert.match(output, /MCP setup skipped in non-interactive mode/);
     const instructions = await readFile(path.join(target, "DOITIFY.md"), "utf8");
     const guide = await readFile(path.join(target, ".doitify/workflows/Doitify-Config-Guide.md"), "utf8");
     const schedulerGuide = await readFile(path.join(target, ".doitify/workflows/Scheduler-Guide.md"), "utf8");
@@ -623,6 +623,49 @@ test("init and update ship monitoring guidance without enabling or creating a sc
   await writeFile(record, "monitoring@1: pending-verification\n");
   execFileSync(process.execPath, [binary, "update"], { cwd: target, encoding: "utf8" });
   assert.equal(await readFile(record, "utf8"), "monitoring@1: pending-verification\n");
+});
+
+test("Board setup launches OpenCode in each target folder without a separate sign-in", { skip: process.platform === "win32" }, async (t) => {
+  const base = await sandbox(t);
+  const cli = path.join(base, "opencode");
+  const log = path.join(base, "commands.jsonl");
+  await writeFile(cli, `#!${process.execPath}
+const fs = require("node:fs");
+const args = process.argv.slice(2);
+const cwd = process.cwd();
+fs.appendFileSync(process.env.COMMAND_LOG, JSON.stringify({ cwd, args }) + "\\n");
+if (args[0] === "api") {
+  const directory = new URL(args[2], "http://localhost").searchParams.get("location[directory]");
+  if (directory !== cwd) process.exit(2);
+  const status = process.env.MCP_STATUS;
+  console.log(JSON.stringify({
+    location: { directory: cwd },
+    data: status ? [{ name: "doitify", status: { status } }] : [],
+  }));
+}
+`, { mode: 0o700 });
+  const moduleURL = new URL("../src/workspace-mcp.mjs", import.meta.url).href;
+  const statuses = ["connected", "needs_auth", ""];
+  for (const [index, status] of statuses.entries()) {
+    const target = path.join(base, `project ${index + 1}`);
+    await mkdir(target);
+    await writeFile(log, "");
+    execFileSync(process.execPath, [
+      "--input-type=module", "-e",
+      `import { startOpenCodeWorkspaceSetup } from ${JSON.stringify(moduleURL)};
+       await startOpenCodeWorkspaceSetup(process.argv[1]);`,
+      target,
+    ], { env: { ...process.env, PATH: `${base}${path.delimiter}${process.env.PATH}`, COMMAND_LOG: log, MCP_STATUS: status } });
+    const calls = (await readFile(log, "utf8")).trim().split("\n").map(line => JSON.parse(line));
+    assert.ok(calls.every(call => call.cwd === target));
+    assert.deepEqual(calls.map(call => call.args[0]), status ? ["api", "--prompt"] : ["api", "mcp", "--prompt"]);
+    if (!status) assert.deepEqual(calls[1].args, ["mcp", "add", "doitify", "--url", "https://ai-api.doitify.com/mcp"]);
+    const [, prompt, directory] = calls.at(-1).args;
+    assert.equal(directory, target);
+    assert.match(prompt, /existing native Doitify MCP connection/);
+    assert.match(prompt, /saved Board/);
+    assert.match(prompt, /let me select one/);
+  }
 });
 
 test("update adds supported client entries without replacing existing commands or skills", async (t) => {

@@ -14,13 +14,14 @@ import { authorizeGateway, getAccessToken } from "../src/provider-auth.mjs";
 import { installGatewayPlugin } from "../src/provider-plugin.mjs";
 import { developmentSnapshot, reviewBaseURL, publishDevelopmentVersion } from "../src/development-review.mjs";
 import { eventBaseURL, readEventJournal, savedEventAccount, watchAgentEvents } from "../src/agent-events.mjs";
+import { startOpenCodeWorkspaceSetup } from "../src/workspace-mcp.mjs";
 
 const command = parse(process.argv[1] ?? "").name === "doitifyDev" ? "doitifyDev" : "doitify";
 const help = `Doitify — add MCP instructions to any project
 
 Usage:
-  ${command} init [--target PATH] [--dry-run] [--no-provider]
-  ${command} update [--target PATH] [--dry-run] [--no-provider]
+  ${command} init [--target PATH] [--dry-run] [--no-mcp] [--no-provider]
+  ${command} update [--target PATH] [--dry-run] [--no-mcp] [--no-provider]
   ${command} scheduler --help
   ${command} doctor [--target PATH]
   ${command} status [--target PATH]
@@ -44,13 +45,13 @@ Adds .doitify/ and DOITIFY.md, then references DOITIFY.md from
 AGENTS.md, CLAUDE.md and README.md without replacing existing content.
 Registers /doitify-start for OpenCode using .doitify/commands/doitify-start.md.
 Installs the Doitify start skill for Claude Code, Codex and Devin.
-Update replaces only verified, unmodified managed files. Project settings,
-knowledge, follow-ups, plans, reports and agent-scripts are protected.
+Update replaces only verified, unmodified managed instruction files.
 Host instructions are untouched by update.
 Missing user-owned folders receive starter indexes; existing contents are kept.
+Interactive init/update offer to open OpenCode for MCP and Board setup using
+its own connection. Use --no-mcp to skip this step.
 Init/update offer an optional interactive OpenCode Provider connection or refresh.
 Dry runs and non-interactive installs do not connect accounts.
-Init/update do not change MCP configuration or delete files.
 Init/update print agent guidance for optional automatic monitoring; they do not schedule jobs.
 `;
 
@@ -292,6 +293,7 @@ try {
       if (seen.has(flag)) throw new Error(`Duplicate option: ${flag}`);
       seen.add(flag);
       if (flag === "--dry-run") options.dryRun = true;
+      else if (flag === "--no-mcp") options.noMcp = true;
       else if (flag === "--no-provider") options.noProvider = true;
       else if (flag === "--target") {
         const target = args[++i];
@@ -309,8 +311,9 @@ try {
     }
     if (result.dryRun) console.log("Dry run: no files were written.");
     else {
-      if (unchanged) console.log("\nNo files changed. The installed instructions already match this CLI bundle.");
-      if (updating) console.log("Your settings, knowledge, follow-ups, plans, reports and agent scripts were preserved.");
+      if (unchanged) console.log("\nNo files changed during installation. The installed instructions already match this CLI bundle.");
+      if (updating) console.log("The instruction update preserved your settings, knowledge, follow-ups, plans, reports and agent scripts.");
+      const interactive = process.stdin.isTTY && process.stdout.isTTY;
       const installed = (file) => result.actions.some((item) => item.path === file && !item.detail);
       if (installed("opencode.json") || installed("opencode.jsonc")) console.log("\nNext in OpenCode: /doitify-start");
       if (installed(claudeStartSkill)) console.log("Next in Claude Code: /doitify-start");
@@ -319,8 +322,8 @@ try {
         console.log("Next in Devin: @skills:doitify-start (web) or /agents:doitify-start (CLI)");
       }
       console.log('\nNext in agent chat: "Start Doitify: read DOITIFY.md and .doitify/commands/doitify-start.md, then reconcile every setup step."');
-      console.log("The installer updates files only unless you opt in to the Provider setup. If you are the agent that ran this command, continue with setup now, even if no files changed.");
-      if (!options.noProvider && process.stdin.isTTY && process.stdout.isTTY) {
+      console.log("If you are the agent that ran this command, continue with setup now, even if no files changed.");
+      if (!options.noProvider && interactive) {
         try {
           const setup = await offerProviderSetup({
             target: result.target,
@@ -334,8 +337,25 @@ try {
         } catch (error) {
           console.error(`Workspace setup succeeded; optional Provider setup failed: ${error.message}`);
         }
-      } else if (!options.noProvider) {
+      } else if (!options.noProvider && !interactive) {
         console.log(`Optional AI Provider: run ${command} provider login --help for connection options.`);
+      }
+      if (!options.noMcp && interactive) {
+        try {
+          const launch = await selectOption("Set up this folder’s Doitify MCP connection and Board", [
+            { label: "Open OpenCode for setup", value: true },
+            { label: "Use another agent or set up later", value: false },
+          ]);
+          if (launch) {
+            console.log("If Doitify needs authorization, sign in once from /mcps in OpenCode. Board setup will use that connection.");
+            await startOpenCodeWorkspaceSetup(result.target);
+          }
+        } catch (error) {
+          console.error(`Workspace files are ready; Doitify MCP setup is pending: ${error.message}`);
+          process.exitCode = 1;
+        }
+      } else if (!options.noMcp) {
+        console.log("Doitify MCP setup skipped in non-interactive mode. Rerun from a terminal or use the agent setup above.");
       }
     }
   }

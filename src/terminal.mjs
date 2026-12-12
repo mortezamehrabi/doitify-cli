@@ -37,7 +37,7 @@ export async function selectOption(prompt, options, initial = 0) {
           resolve(options[selected].value);
         } else if (key?.name === "escape" || (key?.ctrl && key.name === "c")) {
           input.off("keypress", onKey);
-          reject(new Error("Provider setup cancelled."));
+          reject(new Error("Setup selection cancelled."));
         } else if (key?.name === "up" || key?.name === "down") {
           selected = (selected + (key.name === "up" ? -1 : 1) + options.length) % options.length;
           if (selected < offset) offset = selected;
