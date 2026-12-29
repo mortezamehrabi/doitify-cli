@@ -32,8 +32,15 @@ export async function fetchProviderCatalog({ baseURL, token, fetcher = fetch }) 
     redirect: "error",
     signal: AbortSignal.timeout(15000),
   });
-  if (!response.ok) throw new Error(`Gateway catalog request failed (${response.status}).`);
+  if (!response.ok) throw Object.assign(new Error(`Gateway catalog request failed (${response.status}).`), {
+    status: response.status,
+  });
   return doitifyProviderConfig(await response.json(), endpoint);
+}
+
+function managedModels(models) {
+  // Saved connections are discovered per session, never written to project config or offline storage.
+  return Object.fromEntries(Object.entries(models).filter(([id]) => !id.startsWith("byok:")));
 }
 
 export async function startupProviderModels({
@@ -45,20 +52,26 @@ export async function startupProviderModels({
     const token = await accessToken({ target, baseURL });
     const fragment = await fetchProviderCatalog({ baseURL, token, fetcher });
     models = fragment.providers.doitify.models;
-  } catch {
+  } catch (error) {
+    if ([401, 402, 403].includes(error.status)) {
+      await storage.set(key, {}).catch(() => {});
+      return {};
+    }
     // Keep the latest known inventory offline; absent cache leaves config intact.
     return await storage.get(key).catch(() => undefined);
   }
-  await storage.set(key, models).catch(() => {});
+  await storage.set(key, managedModels(models)).catch(() => {});
   return models;
 }
 
 export async function syncProvider({ baseURL, target = process.cwd(), token, fetcher = fetch, allowEndpointChange = false }) {
   const fragment = await fetchProviderCatalog({ baseURL, token, fetcher });
   const { destination, previous } = await providerConfigFile(target);
+  const models = fragment.providers.doitify.models;
+  fragment.providers.doitify.models = managedModels(models);
   const content = openCodeProviderContent(previous ? readOpenCodeConfig(previous.content) : null, fragment, { allowEndpointChange });
   if (!previous || !previous.content.equals(content)) await writeAction({ destination, previous, content });
-  return { path: destination, models: Object.keys(fragment.providers.doitify.models) };
+  return { path: destination, models: Object.keys(models) };
 }
 
 export async function connectProvider({ target, baseURL, wallet, chooseWallet, showURL, allowEndpointChange = false }) {

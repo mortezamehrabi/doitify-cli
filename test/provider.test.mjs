@@ -73,6 +73,29 @@ test("startup refresh replaces the inventory and retains the latest successful l
   assert.equal(await startupProviderModels({ ...options, target: "/other" }), undefined);
 });
 
+test("custom models are discovered only live and a denied board clears the cached catalog", async () => {
+  const customId = "byok:123456789012345678901234:12345678-1234-4123-8123-123456789abc";
+  const cache = new Map();
+  const options = {
+    target: "/project",
+    baseURL: "https://example.com/AI/gateway/v1",
+    storage: { get: async (key) => cache.get(key), set: async (key, value) => cache.set(key, value) },
+    accessToken: async () => "test-token",
+    fetcher: async () => new Response(JSON.stringify({ object: "list", data: [
+      { id: "managed", owned_by: "doitify" },
+      { id: customId, owned_by: "doitify", billing_mode: "byok", capabilities: { vision: true, tools: false } },
+    ] })),
+  };
+  const live = await startupProviderModels(options);
+  assert.deepEqual(live[customId].capabilities, { tools: false, input: ["text", "image"], output: ["text"] });
+  const offline = async () => { throw new Error("Offline"); };
+  assert.deepEqual(Object.keys(await startupProviderModels({ ...options, fetcher: offline })), ["managed"]);
+  assert.deepEqual(await startupProviderModels({
+    ...options, fetcher: async () => new Response(null, { status: 403 }),
+  }), {});
+  assert.deepEqual(await startupProviderModels({ ...options, fetcher: offline }), {});
+});
+
 test("installer upgrades the previous managed authentication plugin", async (t) => {
   const target = await mkdtemp(path.join(tmpdir(), "doitify-plugin-"));
   t.after(() => rm(target, { recursive: true, force: true }));

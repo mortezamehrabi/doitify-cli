@@ -21,8 +21,9 @@ export function doitifyProviderConfig(catalog, baseURL) {
   const endpoint = validateDoitifyEndpoint(baseURL);
   const entries = catalog?.object === "list" && Array.isArray(catalog.data)
     ? catalog.data.filter((model) => model?.owned_by === "doitify").map((model) => ({
-        key: model.id, displayName: model.display_name, billingMode: "doitify", isAvailable: true,
+        key: model.id, displayName: model.display_name, billingMode: model.billing_mode ?? "doitify", isAvailable: true,
         context_window: model.context_window, max_output_tokens: model.max_output_tokens,
+        capabilities: model.capabilities,
       }))
     : catalog?.status === true && Array.isArray(catalog.models) ? catalog.models : null;
   if (!entries) {
@@ -30,7 +31,8 @@ export function doitifyProviderConfig(catalog, baseURL) {
   }
   const models = new Map();
   for (const model of entries) {
-    if (model?.billingMode !== "doitify" || model.isAvailable !== true || model.deactivated) continue;
+    const custom = model?.billingMode === "byok" && typeof model.key === "string" && model.key.startsWith("byok:");
+    if ((!custom && model?.billingMode !== "doitify") || model.isAvailable !== true || model.deactivated) continue;
     if (typeof model.key !== "string" || !model.key.trim() || models.has(model.key)) {
       throw new Error("Expected unique nonempty model keys.");
     }
@@ -42,7 +44,11 @@ export function doitifyProviderConfig(catalog, baseURL) {
     }
     models.set(model.key, {
       name: model.displayName || model.key,
-      capabilities: { input: ["text"], output: ["text"] },
+      capabilities: {
+        input: custom && model.capabilities?.vision === true ? ["text", "image"] : ["text"],
+        output: ["text"],
+        ...(custom ? { tools: model.capabilities?.tools === true } : {}),
+      },
       limit: { context, output },
     });
   }
